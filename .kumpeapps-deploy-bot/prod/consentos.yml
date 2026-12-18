@@ -1,0 +1,47 @@
+# Production deploy for https://consent.kumpe.cloud
+#
+# Approve consent.kumpe.cloud for justinkumpe before the first release.
+# Images are ghcr.io/kumpecloud/consentos/{api,scanner,admin-ui}:latest-stable,
+# published by the "Publish Containers to GHCR" workflow when a GitHub
+# release is published. A push to master only moves the latest-stage tag.
+
+deployment_type: docker
+assigned_username: justinkumpe
+vm_hostname: consentos
+authorized_admins:
+  - github.repo.admins
+  - justinkumpe
+
+domains:
+  - consent.kumpe.cloud
+
+docker_compose: docker-compose.yml
+
+# Secret names are the keys synced to the deploy bot (1Password
+# environment variables, or GitHub secrets of the same name).
+# Passwords must be URL-safe hex (openssl rand -hex 24) because they
+# are interpolated into DATABASE_URL and REDIS_URL.
+#
+# PROD_ALLOWED_ORIGINS must include https://consent.kumpe.cloud and
+# the origin of every site that embeds the banner. The API refuses a
+# wildcard when ENVIRONMENT=production.
+env_mappings:
+  NEBULA_CLIENT_TOKEN: PROD_NEBULA_CLIENT_TOKEN
+  POSTGRES_PASSWORD: PROD_POSTGRES_PASSWORD
+  REDIS_PASSWORD: PROD_REDIS_PASSWORD
+  JWT_SECRET_KEY: PROD_JWT_SECRET_KEY
+  INITIAL_ADMIN_EMAIL: PROD_INITIAL_ADMIN_EMAIL
+  INITIAL_ADMIN_PASSWORD: PROD_INITIAL_ADMIN_PASSWORD
+  ALLOWED_ORIGINS: PROD_ALLOWED_ORIGINS
+
+deploy_rules:
+  - environment: prod
+    release:
+      types:
+        - published
+      exclude_prerelease: true
+
+workflow_checks:
+  require:
+    - "Sync Secrets to Deployment Bot"
+    - "Publish Containers to GHCR"

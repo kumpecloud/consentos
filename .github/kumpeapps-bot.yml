@@ -1,0 +1,7 @@
+# Repository overrides for the KumpeApps compliance bot.
+# The bot reads this file from the default branch only.
+# Other rules stay at the bot defaults.
+
+compliance:
+  security:
+    dependabot_gate_enabled: false

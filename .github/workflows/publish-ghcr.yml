@@ -1,0 +1,135 @@
+name: Publish Containers to GHCR
+
+on:
+  push:
+    branches:
+      - master
+      - main
+  release:
+    types:
+      - published
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  publish:
+    name: Publish ${{ matrix.component }} image
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - component: api
+            context: ./apps/api
+            dockerfile: ./apps/api/Dockerfile
+          - component: scanner
+            context: ./apps/scanner
+            dockerfile: ./apps/scanner/Dockerfile
+          # Admin UI image also builds the banner. Context is the repo
+          # root so the Dockerfile can see apps/banner and apps/admin-ui.
+          - component: admin-ui
+            context: .
+            dockerfile: ./apps/admin-ui/Dockerfile
+
+    steps:
+      - name: Check out source repository
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Compute image name and tags
+        id: prep
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          REPO_LOWER="${GITHUB_REPOSITORY,,}"
+          IMAGE="ghcr.io/${REPO_LOWER}/${{ matrix.component }}"
+          TAGS=()
+
+          case "${GITHUB_EVENT_NAME}" in
+            push|workflow_dispatch)
+              # Stage tag tracks the default branch. Production stays on
+              # latest-stable, which is published only from a release.
+              TAGS=(
+                "${IMAGE}:latest-stage"
+              )
+              if [[ "${GITHUB_REF}" == "refs/heads/master" || "${GITHUB_REF}" == "refs/heads/main" ]]; then
+                TAGS+=("${IMAGE}:latest")
+              fi
+              VERSION="${GITHUB_SHA::7}"
+              ;;
+            release)
+              TAG_NAME="${{ github.event.release.tag_name }}"
+              VERSION="${TAG_NAME#v}"
+              if [[ -z "${VERSION}" ]]; then
+                echo "Release tag is empty" >&2
+                exit 1
+              fi
+              TAGS=(
+                "${IMAGE}:latest"
+                "${IMAGE}:latest-stable"
+                "${IMAGE}:${VERSION}"
+              )
+              ;;
+            *)
+              echo "Unsupported event: ${GITHUB_EVENT_NAME}" >&2
+              exit 1
+              ;;
+          esac
+
+          echo "image=${IMAGE}" >> "$GITHUB_OUTPUT"
+          echo "build_args=APP_VERSION=${VERSION}" >> "$GITHUB_OUTPUT"
+          {
+            echo "tags<<EOF"
+            printf '%s\n' "${TAGS[@]}"
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Build and push image
+        uses: docker/build-push-action@v6
+        with:
+          context: ${{ matrix.context }}
+          file: ${{ matrix.dockerfile }}
+          push: true
+          build-args: ${{ steps.prep.outputs.build_args }}
+          tags: ${{ steps.prep.outputs.tags }}
+          provenance: false
+
+      - name: Wait for image to be available on GHCR
+        shell: bash
+        run: |
+          set -euo pipefail
+          TIMEOUT=300
+          INTERVAL=10
+
+          while IFS= read -r TAG; do
+            [[ -z "$TAG" ]] && continue
+            echo "Waiting for: $TAG"
+            ELAPSED=0
+            until docker manifest inspect "$TAG" > /dev/null 2>&1; do
+              if [[ $ELAPSED -ge $TIMEOUT ]]; then
+                echo "ERROR: Timed out after ${TIMEOUT}s waiting for $TAG" >&2
+                exit 1
+              fi
+              echo "  Not yet available, retrying in ${INTERVAL}s (${ELAPSED}s elapsed)..."
+              sleep $INTERVAL
+              ELAPSED=$(( ELAPSED + INTERVAL ))
+            done
+            echo "  Manifest confirmed. Pausing 30s for registry propagation..."
+            sleep 30
+            echo "  Pulling image to verify it can be fetched..."
+            docker pull "$TAG"
+            echo "  Successfully pulled: $TAG"
+          done <<< "${{ steps.prep.outputs.tags }}"

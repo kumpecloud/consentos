@@ -1,0 +1,25 @@
+# Snippets: https://github.com/kumpeapps/caddy/blob/main/sites/_snippets.inc
+# Banner scripts set their own short cache in nginx. Do not import
+# static_cache here; it would mark those scripts immutable for a year.
+consent.kumpe.cloud {
+  import ssl_defaults
+  import security_headers
+  import bot_protection
+  import exploit_protection
+  import log_common
+  import compression
+
+  handle {
+    rate_limit {
+      key {remote_host}
+      events 2000
+      window 1m
+    }
+    reverse_proxy {{nebula.ip}}:9080 {
+      import reverse_proxy_defaults
+      header_up Host {host}
+      header_up X-Forwarded-Proto {scheme}
+      header_up X-Forwarded-For {remote_host}
+    }
+  }
+}

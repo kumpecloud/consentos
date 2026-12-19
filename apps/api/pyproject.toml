@@ -16,10 +16,9 @@ dependencies = [
     "pydantic-settings>=2.0,<3",
     "python-jose[cryptography]>=3.3,<4",
     "bcrypt>=4.0,<5",
-    "redis>=5.0,<6",
-    # Kombu 5.7 imports packaging from its Redis transport, but only
-    # declares that dependency on the kombu[redis] extra. Celery does not
-    # pull the extra in, so the worker and beat crash on startup without it.
+    # Kombu 5.7's Redis transport refuses redis-py older than 6.1 and
+    # imports packaging, which Celery does not install on its own.
+    "redis>=6.4,<7",
     "packaging>=24,<27",
     "celery>=5.4,<6",
     "httpx>=0.28,<1",

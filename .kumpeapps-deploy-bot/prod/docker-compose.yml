@@ -86,6 +86,7 @@ services:
       - |
         until curl -fsS http://api:8000/health/ready >/dev/null; do sleep 3; done
         until curl -fsS http://scanner:8001/health >/dev/null; do sleep 3; done
+        python -c "import packaging" >/dev/null 2>&1 || pip install --user --disable-pip-version-check -q "packaging>=24,<27"
         exec celery -A src.celery_app worker --loglevel=info --concurrency=2
     depends_on:
       scanner:
@@ -101,6 +102,7 @@ services:
       - -c
       - |
         until curl -fsS http://api:8000/health/ready >/dev/null; do sleep 3; done
+        python -c "import packaging" >/dev/null 2>&1 || pip install --user --disable-pip-version-check -q "packaging>=24,<27"
         exec celery -A src.celery_app beat --loglevel=info
 
   scanner:

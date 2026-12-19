@@ -17,6 +17,10 @@ dependencies = [
     "python-jose[cryptography]>=3.3,<4",
     "bcrypt>=4.0,<5",
     "redis>=5.0,<6",
+    # Kombu 5.7 imports packaging from its Redis transport, but only
+    # declares that dependency on the kombu[redis] extra. Celery does not
+    # pull the extra in, so the worker and beat crash on startup without it.
+    "packaging>=24,<27",
     "celery>=5.4,<6",
     "httpx>=0.28,<1",
     "structlog>=24.0,<25",

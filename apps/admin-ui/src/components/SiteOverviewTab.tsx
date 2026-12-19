@@ -6,6 +6,7 @@ import { deleteSite } from '../api/sites';
 import { useSiteSetup } from '../hooks/useSiteSetup';
 import InstallationStatus from './InstallationStatus';
 import InstallGuide from './InstallGuide';
+import SiteDomainsCard from './SiteDomainsCard';
 import LiveRevisionCard from './LiveRevisionCard';
 import SetupChecklist from './SetupChecklist';
 import { Button } from './ui/button';
@@ -44,6 +45,11 @@ export default function SiteOverviewTab({ site, config }: Props) {
   return (
     <div className="space-y-6">
       <SetupChecklist site={site} />
+
+      <SiteDomainsCard
+        key={`${site.domain}\n${(site.additional_domains ?? []).join('\n')}`}
+        site={site}
+      />
 
       {/* Status cards */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">

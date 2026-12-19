@@ -4,7 +4,12 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from src.services.cors import extract_domain_from_origin, get_allowed_domains, is_origin_allowed
+from src.services.cors import (
+    extract_domain_from_origin,
+    get_allowed_domains,
+    is_origin_allowed,
+    origin_is_allowed,
+)
 
 
 class TestExtractDomainFromOrigin:
@@ -114,11 +119,50 @@ class TestIsOriginAllowed:
             is True
         )
 
-    def test_subdomain_matches_if_registered(self):
-        # www.example.com only matches if explicitly registered
+    def test_subdomain_matches_registered_apex(self):
         assert (
             is_origin_allowed(
                 "https://www.example.com",
+                [],
+                {"example.com"},
+            )
+            is True
+        )
+
+    def test_deeper_subdomain_matches_registered_apex(self):
+        assert (
+            is_origin_allowed(
+                "https://shop.example.com",
+                [],
+                {"example.com"},
+            )
+            is True
+        )
+
+    def test_www_registration_covers_apex(self):
+        assert (
+            is_origin_allowed(
+                "https://example.com",
+                [],
+                {"www.example.com"},
+            )
+            is True
+        )
+
+    def test_wildcard_covers_subdomains(self):
+        assert (
+            is_origin_allowed(
+                "https://billing.kumpeapps.com",
+                [],
+                {"*.kumpeapps.com"},
+            )
+            is True
+        )
+
+    def test_suffix_is_not_a_subdomain(self):
+        assert (
+            is_origin_allowed(
+                "https://notexample.com",
                 [],
                 {"example.com"},
             )
@@ -220,3 +264,47 @@ class TestGetAllowedDomains:
 
         domains = await get_allowed_domains(db)
         assert domains == set()
+
+
+class TestOriginIsAllowed:
+    @pytest.mark.asyncio
+    async def test_static_origin_does_not_query_sites(self, monkeypatch: pytest.MonkeyPatch):
+        async def boom(*args: object, **kwargs: object) -> set[str]:
+            raise AssertionError("database should not be queried")
+
+        monkeypatch.setattr("src.services.cors.load_registered_domains", boom)
+        assert await origin_is_allowed("http://localhost:5173", ["http://localhost:5173"]) is True
+
+    @pytest.mark.asyncio
+    async def test_cached_domain_skips_refresh(self, monkeypatch: pytest.MonkeyPatch):
+        async def cached(*, force: bool = False) -> set[str]:
+            if force:
+                raise AssertionError("refresh not required")
+            return {"example.com"}
+
+        monkeypatch.setattr("src.services.cors.load_registered_domains", cached)
+        assert await origin_is_allowed("https://www.example.com", []) is True
+
+    @pytest.mark.asyncio
+    async def test_newly_registered_domain_is_allowed_on_refresh(
+        self, monkeypatch: pytest.MonkeyPatch
+    ):
+        calls = {"n": 0}
+
+        async def lookup(*, force: bool = False) -> set[str]:
+            calls["n"] += 1
+            if force:
+                return {"shop.example.com"}
+            return set()
+
+        monkeypatch.setattr("src.services.cors.load_registered_domains", lookup)
+        assert await origin_is_allowed("https://shop.example.com", []) is True
+        assert calls["n"] == 2
+
+    @pytest.mark.asyncio
+    async def test_unknown_origin_stays_blocked(self, monkeypatch: pytest.MonkeyPatch):
+        async def empty(*, force: bool = False) -> set[str]:
+            return set()
+
+        monkeypatch.setattr("src.services.cors.load_registered_domains", empty)
+        assert await origin_is_allowed("https://evil.com", []) is False

@@ -22,9 +22,10 @@ docker_compose: docker-compose.yml
 # Passwords must be URL-safe hex (openssl rand -hex 24) because they
 # are interpolated into DATABASE_URL and REDIS_URL.
 #
-# PROD_ALLOWED_ORIGINS must include https://consent.kumpe.cloud and
-# the origin of every site that embeds the banner. The API refuses a
-# wildcard when ENVIRONMENT=production.
+# PROD_ALLOWED_ORIGINS must include https://consent.kumpe.cloud.
+# Customer sites are allowed from their registered domains and do not
+# belong in this list. The API refuses a wildcard when
+# ENVIRONMENT=production.
 env_mappings:
   NEBULA_CLIENT_TOKEN: PROD_NEBULA_CLIENT_TOKEN
   POSTGRES_PASSWORD: PROD_POSTGRES_PASSWORD

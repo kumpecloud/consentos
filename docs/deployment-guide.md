@@ -72,7 +72,7 @@ All ConsentOS services read configuration from environment variables (or a `.env
 | `JWT_SECRET_KEY` | Yes | `CHANGE-ME-in-production` | Must be replaced. The API refuses to start in production with the placeholder value. Generate with `openssl rand -hex 32`. |
 | `JWT_ACCESS_TOKEN_EXPIRE_MINUTES` | No | `30` | Access token lifetime. |
 | `JWT_REFRESH_TOKEN_EXPIRE_DAYS` | No | `7` | Refresh token lifetime. |
-| `ALLOWED_ORIGINS` | Yes | `http://localhost:5173` | Comma-separated list of origins allowed to call the API. Include the admin UI origin and every customer site that embeds the banner. Wildcards are refused when `ENVIRONMENT` is not dev/test. |
+| `ALLOWED_ORIGINS` | Yes | `http://localhost:5173` | Comma-separated origins that are not customer sites, such as the admin UI. Active sites are allowed from their registered domains, including `www` and subdomains, without a redeploy. Wildcards are refused when `ENVIRONMENT` is not dev/test. |
 | `TRUSTED_PROXIES` | Behind a proxy | empty | Comma-separated IPs or CIDRs of reverse proxies / load balancers whose `X-Forwarded-For` and `X-Real-IP` headers are honoured. These headers are ignored unless the direct peer matches an entry. Used for rate limiting, consent record IP pseudonymisation and GeoIP lookups. See [1.5 Reverse proxy](#15-reverse-proxy). |
 
 ### Initial Admin Bootstrap
@@ -172,8 +172,8 @@ JWT_SECRET_KEY=<generate with openssl rand -hex 32>
 # CDN — same origin as the admin UI in this setup
 CDN_BASE_URL=https://cmp.example.com
 
-# CORS — admin origin + every customer site embedding the banner
-ALLOWED_ORIGINS=https://cmp.example.com,https://www.example.com
+# CORS — the admin UI. Customer sites are allowed from their registered domains.
+ALLOWED_ORIGINS=https://cmp.example.com
 
 # Initial admin
 INITIAL_ADMIN_EMAIL=admin@example.com
@@ -346,7 +346,7 @@ api:
   env:
     ENVIRONMENT: production
     LOG_LEVEL: INFO
-    ALLOWED_ORIGINS: "https://cmp.example.com,https://www.example.com"
+    ALLOWED_ORIGINS: "https://cmp.example.com"
     CDN_BASE_URL: "https://cmp.example.com"
     SCANNER_SERVICE_URL: "http://consentos-scanner:8001"
     # Trust X-Forwarded-For from the ingress controller (your pod CIDR)
@@ -574,7 +574,7 @@ gcloud run deploy consentos-api \
   --set-env-vars="REDIS_URL=redis://<MEMORYSTORE_IP>:6379/0" \
   --set-env-vars="JWT_SECRET_KEY=<your-key>" \
   --set-env-vars="CDN_BASE_URL=https://cmp.example.com" \
-  --set-env-vars="ALLOWED_ORIGINS=https://cmp.example.com,https://www.example.com" \
+  --set-env-vars="ALLOWED_ORIGINS=https://cmp.example.com" \
   --set-env-vars="SCANNER_SERVICE_URL=https://consentos-scanner-<hash>.run.app" \
   --set-env-vars="INITIAL_ADMIN_EMAIL=admin@example.com" \
   --set-env-vars="INITIAL_ADMIN_PASSWORD=<temp-pw>" \
@@ -738,7 +738,7 @@ A running scan is now only treated as lost when it has recorded no progress for 
 
 Consent records and cookie reports are only accepted from the site's domain and its additional domains, including their subdomains. The API checks the request's `Origin` header (or `Referer` when `Origin` is absent or `null`) and, for cookie reports, the reported page URL. Requests from any other domain are rejected with `403`, and each rejection is logged at warning level with the site ID and the rejected host. Consent and cookie reports for inactive sites are rejected with `404`.
 
-If you serve one site on several domains, including storefront or staging domains provided by a hosting platform, add each of them to the site's additional domains **before upgrading**. Otherwise consent from those domains will be rejected. Additional domains are set through the sites API:
+If you serve one site on several domains, including storefront or staging domains provided by a hosting platform, add each of them on the site's Overview. `*.example.com` covers that domain and every subdomain. Otherwise consent from those domains will be rejected. The same list can be set through the sites API:
 
 ```bash
 curl -X PATCH https://cmp.example.com/api/v1/sites/<site-id> \
@@ -758,7 +758,7 @@ Regardless of deployment method, verify these before going live:
 - [ ] `consent-loader.js` is the **very first `<script>` in `<head>`** on every customer page. No `async`. No `defer`.
 - [ ] `data-site-id` and `data-api-base` attributes are set correctly on the script tag.
 - [ ] Every domain that serves the site is listed as its primary domain or one of its additional domains; consent and cookie reports from other domains are rejected.
-- [ ] The API's `ALLOWED_ORIGINS` includes every customer site origin that embeds the banner.
+- [ ] `ALLOWED_ORIGINS` includes the admin UI origin. Customer domains are registered on the site, not in this list.
 - [ ] `CDN_BASE_URL` points at the origin where `consent-loader.js` and `consent-bundle.js` are served, or is unset when the admin UI serves them.
 - [ ] `PUBLIC_API_URL` is the address browsers use to reach the API, or is unset when the admin UI proxies it.
 - [ ] Google Tag Manager (if used) is loaded **after** the ConsentOS loader, not before.
@@ -816,7 +816,7 @@ Regex patterns in the known cookies database are checked when saved: they must c
 |---------|-------------|-----|
 | `_ga` cookie appears before consent | The ConsentOS loader isn't the first script on the page, or it's loaded with `async`/`defer`. | Move the loader to the very top of `<head>` and remove `async`/`defer`. |
 | Consent or cookie reports return `403`, with "does not match site" warnings in the API log | The page is served from a domain that is not registered for the site. | Add the domain to the site's `additional_domains` (see [Upgrade Notes](#upgrade-notes)). |
-| CORS error on banner config fetch | The customer site's origin isn't in `ALLOWED_ORIGINS`. | Add the origin to the comma-separated list and redeploy. |
+| CORS error on banner config fetch | The page's host is not the site's primary domain, an additional domain, `www`, or a subdomain of one of those. | Add the domain on the site. It is allowed on the next request. |
 | Scanner fails with `httpx.ConnectError` | `SCANNER_SERVICE_URL` doesn't match the scanner's actual address/port, or the scanner's port was overridden by a shared `PORT` env var. | Verify the URL and ensure the scanner uses a scoped `environment:` block, not `env_file: .env`. |
 | API refuses to start: "unsafe configuration" | `JWT_SECRET_KEY` is the placeholder value, or `ALLOWED_ORIGINS` contains `*`, and `ENVIRONMENT` is set to `production`. | Set real values for both. |
 | Cookies still blocked after accepting consent | The loader and banner bundle are separate IIFEs with independent module state. If `window.__consentos._updateBlocker` is missing, the bundle can't drive the loader's blocker. | Upgrade to the latest version — the bridge was added in the `fix/blocker-loader-bundle-bridge` PR. |

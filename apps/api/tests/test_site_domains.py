@@ -9,6 +9,8 @@ from fastapi import HTTPException
 from starlette.requests import Request
 
 from src.services.site_domains import (
+    canonical_domain,
+    concrete_host,
     host_matches_site,
     normalise_host,
     request_source_url,
@@ -81,6 +83,43 @@ class TestHostMatchesSite:
 
     def test_www_registered_domain_covers_apex(self):
         assert host_matches_site("example.com", _site("www.example.com"))
+
+    @pytest.mark.parametrize(
+        "host",
+        ["kumpeapps.com", "www.kumpeapps.com", "billing.kumpeapps.com", "a.b.kumpeapps.com"],
+    )
+    def test_wildcard_covers_the_domain_and_its_subdomains(self, host):
+        assert host_matches_site(host, _site("app.example.com", ["*.kumpeapps.com"]))
+
+    @pytest.mark.parametrize(
+        "host",
+        ["kumpeapps.com.evil.net", "notkumpeapps.com", "example.com"],
+    )
+    def test_wildcard_does_not_cover_other_registrable_domains(self, host):
+        assert not host_matches_site(host, _site("app.example.com", ["*.kumpeapps.com"]))
+
+
+class TestCanonicalDomain:
+    @pytest.mark.parametrize(
+        ("value", "expected"),
+        [
+            ("Example.COM", "example.com"),
+            ("https://example.com/path", "example.com"),
+            ("*.KumpeApps.com", "*.kumpeapps.com"),
+            ("*.example.com.", "*.example.com"),
+        ],
+    )
+    def test_canonical_domain(self, value, expected):
+        assert canonical_domain(value) == expected
+
+    @pytest.mark.parametrize("value", ["", "*", "*.", "*.com", "not a domain", "*.*.example.com"])
+    def test_rejects_unusable_patterns(self, value):
+        with pytest.raises(ValueError):
+            canonical_domain(value)
+
+    def test_concrete_host_opens_the_wildcard_apex(self):
+        assert concrete_host("*.kumpeapps.com") == "kumpeapps.com"
+        assert concrete_host("www.example.com") == "www.example.com"
 
 
 class TestNormalisation:

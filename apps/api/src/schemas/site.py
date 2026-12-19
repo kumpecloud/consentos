@@ -2,10 +2,11 @@ import uuid
 from datetime import datetime
 from enum import StrEnum
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 from src.schemas.banner_config import BannerConfig
 from src.schemas.validators import coerce_blank_to_none, validate_optional_link_url
+from src.services.site_domains import canonical_domain
 
 
 class BlockingMode(StrEnum):
@@ -15,6 +16,27 @@ class BlockingMode(StrEnum):
 
 
 # ── Site schemas ─────────────────────────────────────────────────────
+
+
+def _clean_domains(value: list[str] | None) -> list[str] | None:
+    """Normalise a domain list, dropping blanks and duplicates."""
+    if value is None:
+        return None
+    cleaned: list[str] = []
+    for item in value:
+        if not item or not item.strip():
+            continue
+        domain = canonical_domain(item)
+        if domain not in cleaned:
+            cleaned.append(domain)
+    return cleaned
+
+
+def _without_primary(primary: str | None, domains: list[str] | None) -> list[str] | None:
+    if domains is None or primary is None:
+        return domains
+    remaining = [domain for domain in domains if domain != primary]
+    return remaining
 
 
 class SiteCreate(BaseModel):
@@ -27,12 +49,45 @@ class SiteCreate(BaseModel):
         description="Start the site's first cookie scan as soon as it is created.",
     )
 
+    @field_validator("domain")
+    @classmethod
+    def _check_domain(cls, value: str) -> str:
+        return canonical_domain(value)
+
+    @field_validator("additional_domains")
+    @classmethod
+    def _check_additional(cls, value: list[str] | None) -> list[str] | None:
+        return _clean_domains(value)
+
+    @model_validator(mode="after")
+    def _drop_repeated_primary(self) -> "SiteCreate":
+        self.additional_domains = _without_primary(self.domain, self.additional_domains)
+        return self
+
 
 class SiteUpdate(BaseModel):
+    domain: str | None = Field(default=None, min_length=1, max_length=255)
     display_name: str | None = Field(default=None, min_length=1, max_length=255)
     is_active: bool | None = None
     additional_domains: list[str] | None = None
     site_group_id: uuid.UUID | None = None
+
+    @field_validator("domain")
+    @classmethod
+    def _check_domain(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        return canonical_domain(value)
+
+    @field_validator("additional_domains")
+    @classmethod
+    def _check_additional(cls, value: list[str] | None) -> list[str] | None:
+        return _clean_domains(value)
+
+    @model_validator(mode="after")
+    def _drop_repeated_primary(self) -> "SiteUpdate":
+        self.additional_domains = _without_primary(self.domain, self.additional_domains)
+        return self
 
 
 class SiteResponse(BaseModel):

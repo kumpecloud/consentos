@@ -88,6 +88,8 @@ def site_domains(domain: str, extra: Iterable[str] = ()) -> list[str]:
     domains: list[str] = []
     for value in (domain, *extra):
         base = strip_port(normalise_domain(value))
+        if base.startswith("*."):
+            base = base[2:]
         if base.startswith("www."):
             base = base[4:]
         if base and base not in domains:

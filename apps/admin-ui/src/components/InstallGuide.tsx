@@ -93,7 +93,7 @@ export default function InstallGuide({ site }: Props) {
           published yet.
         </p>
         <p className="mt-2">
-          The banner only works on {domains.length === 1 ? 'this domain' : 'these domains'} and
+          The same snippet works on {domains.length === 1 ? 'this domain' : 'these domains'} and
           their subdomains:{' '}
           {domains.map((domain, i) => (
             <span key={domain}>

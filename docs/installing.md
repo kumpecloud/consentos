@@ -32,7 +32,7 @@ In your Shopify admin, go to **Online Store** then **Themes**, open the menu nex
 
 ## Domains
 
-The banner only works on the site's domain, its additional domains and their subdomains. Consent from any other domain is rejected. The install guide lists the domains for the site.
+The banner only works on the site's domain, its other domains and their subdomains. Edit them on the site's Overview. A domain includes its subdomains, and `*.example.com` covers that domain and every subdomain, all with the same snippet. Consent from any other domain is rejected. The install guide lists the domains for the site.
 
 ## Checking it worked
 

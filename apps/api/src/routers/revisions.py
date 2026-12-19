@@ -48,6 +48,7 @@ from src.services.config_publishing import (
 )
 from src.services.config_snapshot import SiteNotFoundError, build_site_snapshot
 from src.services.dependencies import require_role
+from src.services.site_domains import concrete_host
 
 router = APIRouter(prefix="/config", tags=["revisions"])
 
@@ -166,7 +167,7 @@ async def create_preview_link(
     return {
         "token": token,
         "expires_at": expires_at,
-        "url": f"https://{site.domain}/?{urlencode({'consentos_preview': token})}",
+        "url": f"https://{concrete_host(site.domain)}/?{urlencode({'consentos_preview': token})}",
     }
 
 

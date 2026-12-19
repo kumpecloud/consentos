@@ -13,6 +13,7 @@ internationalised names are compared in their punycode form.
 from __future__ import annotations
 
 import logging
+import re
 from urllib.parse import urlparse
 
 from fastapi import HTTPException, Request, status
@@ -20,6 +21,12 @@ from fastapi import HTTPException, Request, status
 from src.models.site import Site
 
 logger = logging.getLogger(__name__)
+
+# A stored domain is a DNS hostname. Single-label names such as localhost
+# are allowed; spaces and a bare ``*`` are not.
+_HOSTNAME_RE = re.compile(
+    r"^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)*[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"
+)
 
 
 def url_host(url: str | None) -> str | None:
@@ -52,10 +59,67 @@ def normalise_host(value: str | None) -> str:
         return ""
 
 
+def canonical_domain(value: str) -> str:
+    """Return a domain as it should be stored.
+
+    Accepts a hostname or a leading wildcard such as ``*.example.com``.
+    A wildcard covers that domain and every subdomain. Schemes, paths,
+    ports and a trailing dot are removed.
+    """
+    raw = value.strip()
+    wildcard = raw.startswith("*.")
+    host = normalise_host(raw[2:] if wildcard else raw)
+    if not host or not _HOSTNAME_RE.match(host):
+        raise ValueError("Enter a domain like example.com or *.example.com")
+    if any(not label or len(label) > 63 for label in host.split(".")):
+        raise ValueError("Enter a domain like example.com or *.example.com")
+    if wildcard and "." not in host:
+        raise ValueError("A wildcard needs a domain, like *.example.com")
+    return f"*.{host}" if wildcard else host
+
+
+def pattern_base(pattern: str) -> str:
+    """The hostname a stored pattern covers, without a leading ``www.``.
+
+    ``*.example.com`` and ``www.example.com`` both cover ``example.com``.
+    """
+    raw = pattern.strip()
+    host = normalise_host(raw[2:] if raw.startswith("*.") else raw)
+    return host.removeprefix("www.")
+
+
+def concrete_host(pattern: str) -> str:
+    """A hostname that can be opened for this pattern.
+
+    ``*.example.com`` opens ``example.com``. Any other pattern is unchanged
+    apart from a surrounding scheme or port.
+    """
+    raw = pattern.strip()
+    host = normalise_host(raw[2:] if raw.startswith("*.") else raw)
+    return host or pattern.strip()
+
+
+def registered_patterns(site: Site) -> list[str]:
+    """The site's primary domain followed by its additional domains."""
+    return [site.domain, *(site.additional_domains or [])]
+
+
+def host_matches_patterns(host: str | None, patterns: list[str] | set[str]) -> bool:
+    """Return True if ``host`` is covered by any domain pattern.
+
+    A pattern covers its own host and every subdomain. ``*.example.com``
+    is the same coverage written explicitly: ``example.com`` and
+    ``shop.example.com`` both match.
+    """
+    candidate = normalise_host(host)
+    if not candidate:
+        return False
+    return any(_covers(pattern_base(pattern), candidate) for pattern in patterns)
+
+
 def site_domains(site: Site) -> set[str]:
     """Return the site's primary and additional domains, normalised."""
-    registered = [site.domain, *(site.additional_domains or [])]
-    domains = {normalise_host(d).removeprefix("www.") for d in registered}
+    domains = {pattern_base(pattern) for pattern in registered_patterns(site)}
     domains.discard("")
     return domains
 
@@ -64,13 +128,13 @@ def host_matches_site(host: str | None, site: Site) -> bool:
     """Return True if ``host`` is one of the site's domains or a subdomain of one.
 
     Leading dots (as used in cookie ``Domain`` attributes) are accepted.
+    ``*.example.com`` covers ``example.com`` and every subdomain.
     """
-    candidate = normalise_host(host)
-    if not candidate:
-        return False
-    return any(
-        candidate == domain or candidate.endswith(f".{domain}") for domain in site_domains(site)
-    )
+    return host_matches_patterns(host, registered_patterns(site))
+
+
+def _covers(base: str, candidate: str) -> bool:
+    return bool(base) and (candidate == base or candidate.endswith(f".{base}"))
 
 
 def request_source_url(request: Request) -> str | None:

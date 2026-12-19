@@ -237,10 +237,16 @@ def scan_page_limit(requested: int | None, job: ScanJob) -> int:
 
 
 def build_scan_payload(site: Site, max_pages: int) -> dict:
-    """Build the scanner ``/scan`` request body for *site*."""
+    """Build the scanner ``/scan`` request body for *site*.
+
+    Wildcards are opened at the domain they cover. ``*.example.com`` is
+    scanned from ``example.com``.
+    """
+    from src.services.site_domains import concrete_host
+
     return {
-        "domain": site.domain,
-        "additional_domains": list(site.additional_domains or []),
+        "domain": concrete_host(site.domain),
+        "additional_domains": [concrete_host(item) for item in site.additional_domains or []],
         "max_pages": max_pages,
     }
 

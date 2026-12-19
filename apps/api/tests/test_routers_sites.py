@@ -187,6 +187,46 @@ class TestSiteCRUD:
         assert resp.status_code == 200
 
     @pytest.mark.asyncio
+    async def test_update_domain_and_additional_domains(self, mock_app):
+        site = _mock_site(domain="example.com")
+        db = _mock_db_sequence(site, None)
+        async with await _client(mock_app, db) as client:
+            resp = await client.patch(
+                f"/api/v1/sites/{site.id}",
+                json={
+                    "domain": "HTTPS://Shop.Example.com/path",
+                    "additional_domains": ["*.kumpeapps.com", "shop.example.com", "other.test"],
+                },
+                headers=_auth_headers(),
+            )
+        assert resp.status_code == 200
+        assert site.domain == "shop.example.com"
+        assert site.additional_domains == ["*.kumpeapps.com", "other.test"]
+
+    @pytest.mark.asyncio
+    async def test_update_domain_conflict(self, mock_app):
+        site = _mock_site(domain="example.com")
+        db = _mock_db_sequence(site, _mock_site(domain="taken.com"))
+        async with await _client(mock_app, db) as client:
+            resp = await client.patch(
+                f"/api/v1/sites/{site.id}",
+                json={"domain": "taken.com"},
+                headers=_auth_headers(),
+            )
+        assert resp.status_code == 409
+
+    @pytest.mark.asyncio
+    async def test_update_rejects_a_bare_wildcard(self, mock_app):
+        db = _mock_db_sequence()
+        async with await _client(mock_app, db) as client:
+            resp = await client.patch(
+                f"/api/v1/sites/{uuid.uuid4()}",
+                json={"domain": "*.com"},
+                headers=_auth_headers(),
+            )
+        assert resp.status_code == 422
+
+    @pytest.mark.asyncio
     async def test_delete_site(self, mock_app):
         site = _mock_site()
         db = _mock_db_sequence(site)

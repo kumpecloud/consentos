@@ -700,6 +700,17 @@ class TestBuildScanPayload:
             "max_pages": 25,
         }
 
+    def test_wildcard_is_scanned_from_its_apex(self):
+        from src.tasks.scanner import build_scan_payload
+
+        site = MagicMock(domain="*.kumpeapps.com", additional_domains=["*.example.org"])
+
+        assert build_scan_payload(site, 10) == {
+            "domain": "kumpeapps.com",
+            "additional_domains": ["example.org"],
+            "max_pages": 10,
+        }
+
     def test_missing_additional_domains_sends_empty_list(self):
         from src.tasks.scanner import build_scan_payload
 

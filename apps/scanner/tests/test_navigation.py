@@ -103,6 +103,12 @@ class TestDomainHelpers:
             "shop.example.org",
         ]
 
+    def test_site_domains_expands_a_wildcard(self):
+        assert site_domains("app.example.com", ["*.kumpeapps.com"]) == [
+            "app.example.com",
+            "kumpeapps.com",
+        ]
+
     def test_site_domains_strips_port(self):
         assert site_domains("localhost:3000", ["intranet.local:8443"]) == [
             "localhost",

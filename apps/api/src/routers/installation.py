@@ -26,7 +26,7 @@ from src.services.installation import (
     installation_state,
     save_check,
 )
-from src.services.site_domains import host_matches_site, url_host
+from src.services.site_domains import concrete_host, host_matches_site, url_host
 
 logger = logging.getLogger(__name__)
 
@@ -140,7 +140,7 @@ async def _get_org_site(
 
 def _page_to_check(site: Site, url: str | None) -> str:
     if url is None:
-        return f"https://{site.domain}/"
+        return f"https://{concrete_host(site.domain)}/"
     if not url.startswith(("https://", "http://")) or not host_matches_site(url_host(url), site):
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,

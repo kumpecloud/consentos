@@ -44,19 +44,7 @@ async def create_site(
     db: AsyncSession = Depends(get_db),
 ) -> Site:
     """Create a new site within the current organisation."""
-    # Check domain uniqueness within the org
-    existing = await db.execute(
-        select(Site).where(
-            Site.organisation_id == current_user.organisation_id,
-            Site.domain == body.domain,
-            Site.deleted_at.is_(None),
-        )
-    )
-    if existing.scalar_one_or_none() is not None:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail=f"Site with domain '{body.domain}' already exists in this organisation",
-        )
+    await _ensure_domain_available(body.domain, current_user.organisation_id, db)
 
     if body.site_group_id is not None:
         await _ensure_org_group(body.site_group_id, current_user.organisation_id, db)
@@ -65,6 +53,7 @@ async def create_site(
         organisation_id=current_user.organisation_id,
         domain=body.domain,
         display_name=body.display_name,
+        additional_domains=body.additional_domains or None,
         site_group_id=body.site_group_id,
     )
     db.add(site)
@@ -80,6 +69,29 @@ async def create_site(
 
     await db.refresh(site)
     return site
+
+
+async def _ensure_domain_available(
+    domain: str,
+    organisation_id: uuid.UUID,
+    db: AsyncSession,
+    *,
+    exclude_id: uuid.UUID | None = None,
+) -> None:
+    """Reject a primary domain another live site in the organisation already uses."""
+    query = select(Site).where(
+        Site.organisation_id == organisation_id,
+        Site.domain == domain,
+        Site.deleted_at.is_(None),
+    )
+    if exclude_id is not None:
+        query = query.where(Site.id != exclude_id)
+    existing = await db.execute(query)
+    if existing.scalar_one_or_none() is not None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"Site with domain '{domain}' already exists in this organisation",
+        )
 
 
 async def _start_first_scan(db: AsyncSession, site_id: uuid.UUID) -> None:
@@ -151,10 +163,23 @@ async def update_site(
     current_user: CurrentUser = Depends(require_role("owner", "admin", "editor")),
     db: AsyncSession = Depends(get_db),
 ) -> Site:
-    """Update a site's display name or active status."""
+    """Update a site's domain, other domains, display name or active status."""
     site = await _get_org_site(site_id, current_user.organisation_id, db)
 
     update_data = body.model_dump(exclude_unset=True)
+    new_domain = update_data.pop("domain", None)
+    new_extras = update_data.pop("additional_domains", None)
+    if new_domain is not None and new_domain != site.domain:
+        await _ensure_domain_available(
+            new_domain,
+            current_user.organisation_id,
+            db,
+            exclude_id=site.id,
+        )
+        site.domain = new_domain
+    if new_extras is not None:
+        extras = [item for item in new_extras if item != site.domain]
+        site.additional_domains = extras or None
     if update_data.get("site_group_id") is not None:
         await _ensure_org_group(update_data["site_group_id"], current_user.organisation_id, db)
     for field, value in update_data.items():

@@ -61,6 +61,10 @@ class SiteCreate(BaseModel):
 
     @model_validator(mode="after")
     def _drop_repeated_primary(self) -> "SiteCreate":
+        # Assigning a field marks it as set. Leave an omitted list unset so
+        # model_dump(exclude_unset=True) does not invent one.
+        if "additional_domains" not in self.model_fields_set:
+            return self
         self.additional_domains = _without_primary(self.domain, self.additional_domains)
         return self
 
@@ -86,6 +90,8 @@ class SiteUpdate(BaseModel):
 
     @model_validator(mode="after")
     def _drop_repeated_primary(self) -> "SiteUpdate":
+        if "additional_domains" not in self.model_fields_set:
+            return self
         self.additional_domains = _without_primary(self.domain, self.additional_domains)
         return self
 

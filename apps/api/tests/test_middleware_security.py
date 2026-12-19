@@ -1,8 +1,11 @@
 """Tests for the security headers middleware."""
 
+from unittest.mock import AsyncMock, MagicMock
+
 import pytest
 from httpx import ASGITransport, AsyncClient
 
+from src.db import get_db
 from src.main import create_app
 
 
@@ -83,9 +86,23 @@ class TestSecurityHeaders:
         assert resp.headers["content-security-policy"] == "default-src 'none'"
 
     @pytest.mark.asyncio
-    async def test_hosted_page_gets_relaxed_csp(self, client):
-        resp = await client.get("/c/00000000-0000-0000-0000-000000000000/cookies")
+    async def test_hosted_page_gets_relaxed_csp(self, app):
+        # The page looks up the site. A missing site is a normal 404, and
+        # the lookup must not use the shared engine: this test's loop is
+        # not the session loop that integration tests bind the pool to.
+        async def no_site():
+            result = MagicMock()
+            result.scalar_one_or_none.return_value = None
+            session = AsyncMock()
+            session.execute = AsyncMock(return_value=result)
+            yield session
+
+        app.dependency_overrides[get_db] = no_site
+        transport = ASGITransport(app=app)
+        async with AsyncClient(transport=transport, base_url="http://test") as client:
+            resp = await client.get("/c/00000000-0000-0000-0000-000000000000/cookies")
         csp = resp.headers["content-security-policy"]
+        assert resp.status_code == 404
         assert "default-src 'none'" not in csp
         assert "script-src 'self'" in csp
         assert "style-src 'self' 'unsafe-inline'" in csp

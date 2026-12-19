@@ -11,6 +11,7 @@ from src.models.iab_gvl import (
     IabVendor,
 )
 from src.models.instance import Instance
+from src.models.legal_document import LegalDocument
 from src.models.org_config import OrgConfig
 from src.models.organisation import Organisation
 from src.models.publish_attempt import PublishAttempt
@@ -39,6 +40,7 @@ __all__ = [
     "IabVendor",
     "Instance",
     "KnownCookie",
+    "LegalDocument",
     "OrgConfig",
     "Organisation",
     "PublishAttempt",

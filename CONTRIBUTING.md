@@ -25,11 +25,8 @@ cd consentos
 # Copy the example environment file
 cp .env.example .env
 
-# Start all services
+# Start all services. Compose applies database migrations first.
 make up
-
-# Run database migrations
-make migrate
 
 # Seed the known cookies database
 make seed

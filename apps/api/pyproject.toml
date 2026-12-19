@@ -67,6 +67,8 @@ ignore = ["B008"]  # Depends() in FastAPI defaults is idiomatic
 [tool.ruff.lint.per-file-ignores]
 # Inline HTML templates — line length is unavoidable.
 "src/routers/hosted_pages.py" = ["E501"]
+"src/services/legal_documents.py" = ["E501"]
+"src/services/legal_markdown.py" = ["E501"]
 "src/routers/consent_bridge.py" = ["E501"]
 "src/schemas/banner_config.py" = ["N815"]
 

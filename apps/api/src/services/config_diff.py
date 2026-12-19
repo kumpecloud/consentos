@@ -47,6 +47,7 @@ def diff_versions(before: Version, after: Version) -> list[Change]:
         *_config_changes(before, after),
         *_banner_changes(before, after),
         *_translation_changes(before, after),
+        *_legal_document_changes(before, after),
         *_category_purpose_changes(before, after),
         *_cookie_changes(before, after),
         *_extension_changes(before, after),
@@ -117,6 +118,27 @@ def _translation_changes(before: Version, after: Version) -> list[Change]:
             if old_strings.get(key) != new_strings.get(key)
         )
     return changes
+
+
+def _legal_document_changes(before: Version, after: Version) -> list[Change]:
+    old = {
+        f"{doc['slug']}.{doc['locale']}": doc
+        for doc in before.snapshot.get("legal_documents") or []
+    }
+    new = {
+        f"{doc['slug']}.{doc['locale']}": doc for doc in after.snapshot.get("legal_documents") or []
+    }
+    return [
+        Change(
+            area="policies",
+            key=f"legal_documents.{key}",
+            before=old.get(key),
+            after=new.get(key),
+            source="site",
+        )
+        for key in sorted(old.keys() | new.keys())
+        if old.get(key) != new.get(key)
+    ]
 
 
 def _category_purpose_changes(before: Version, after: Version) -> list[Change]:

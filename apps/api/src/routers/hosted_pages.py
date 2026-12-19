@@ -1,29 +1,25 @@
-"""Hosted cookie management page.
+"""Hosted public pages: cookie management and legal documents.
 
-Serves a tiny HTML stub at ``/c/<site_id>/cookies`` that loads the
-ConsentOS banner bundle and lets it render the cookies-management
-widget client-side. The actual UI is built by the bundle's
-``window.ConsentOS.renderCookies`` flow, fetching data from
-``/api/v1/config/sites/{site_id}/cookies``.
+``/c/<site_id>/cookies`` is a tiny HTML stub that loads the ConsentOS
+banner bundle so it can render the cookies-management widget.
 
-Replaces the previous server-rendered HTML page which was hard to
-brand and shipped categories the site had disabled. Site owners can
-also embed the widget on their own page by adding a script tag plus
-``<div data-consentos-cookies></div>``; this page is a turnkey
-fallback for sites that don't want to host one themselves.
+``/c/<site_id>/privacy``, ``/terms``, ``/cookie-policy`` and
+``/policies/<slug>`` serve the site's published legal documents.
 """
 
 from __future__ import annotations
 
 import uuid
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from fastapi.responses import HTMLResponse
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.db import get_db
 from src.models.site import Site
+from src.services.config_publishing import get_live_revision
+from src.services.legal_documents import render_document_page, select_document
 
 router = APIRouter(prefix="/c", tags=["hosted-pages"])
 
@@ -46,6 +42,93 @@ async def hosted_cookies_page(
     api_base = str(request.base_url).rstrip("/")
 
     return _render_stub(site_id=site_id, site_name=site_name, api_base=api_base)
+
+
+@router.get("/{site_id}/privacy", response_class=HTMLResponse)
+async def hosted_privacy_policy(
+    site_id: uuid.UUID,
+    request: Request,
+    locale: str | None = Query(default=None),
+    db: AsyncSession = Depends(get_db),
+) -> str:
+    return await _hosted_legal_document(site_id, "privacy", request, locale, db)
+
+
+@router.get("/{site_id}/terms", response_class=HTMLResponse)
+async def hosted_terms(
+    site_id: uuid.UUID,
+    request: Request,
+    locale: str | None = Query(default=None),
+    db: AsyncSession = Depends(get_db),
+) -> str:
+    return await _hosted_legal_document(site_id, "terms", request, locale, db)
+
+
+@router.get("/{site_id}/cookie-policy", response_class=HTMLResponse)
+async def hosted_cookie_policy(
+    site_id: uuid.UUID,
+    request: Request,
+    locale: str | None = Query(default=None),
+    db: AsyncSession = Depends(get_db),
+) -> str:
+    return await _hosted_legal_document(site_id, "cookie-policy", request, locale, db)
+
+
+@router.get("/{site_id}/policies/{slug}", response_class=HTMLResponse)
+async def hosted_custom_policy(
+    site_id: uuid.UUID,
+    slug: str,
+    request: Request,
+    locale: str | None = Query(default=None),
+    db: AsyncSession = Depends(get_db),
+) -> str:
+    return await _hosted_legal_document(site_id, slug, request, locale, db)
+
+
+async def _hosted_legal_document(
+    site_id: uuid.UUID,
+    slug: str,
+    request: Request,
+    locale: str | None,
+    db: AsyncSession,
+) -> str:
+    site_result = await db.execute(
+        select(Site).where(
+            Site.id == site_id,
+            Site.is_active.is_(True),
+            Site.deleted_at.is_(None),
+        )
+    )
+    site = site_result.scalar_one_or_none()
+    if site is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Site not found")
+
+    revision = await get_live_revision(db, site_id)
+    if revision is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Document not found")
+
+    document = select_document(
+        revision.snapshot.get("legal_documents") or [],
+        slug,
+        locale or _accept_language(request),
+    )
+    if document is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Document not found")
+
+    return render_document_page(
+        site_name=site.display_name or site.domain,
+        title=document["title"],
+        body_markdown=document["body_markdown"],
+        locale=document["locale"],
+    )
+
+
+def _accept_language(request: Request) -> str | None:
+    header = request.headers.get("accept-language")
+    if not header:
+        return None
+    first = header.split(",")[0].split(";")[0].strip()
+    return first or None
 
 
 def _render_stub(*, site_id: uuid.UUID, site_name: str, api_base: str) -> str:

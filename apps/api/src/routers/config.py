@@ -33,6 +33,7 @@ from src.services.config_snapshot import (
 from src.services.dependencies import require_role
 from src.services.geoip import detect_region
 from src.services.installation import record_banner_load
+from src.services.legal_documents import apply_hosted_policy_urls, public_base_url
 from src.services.site_domains import request_source_url
 
 router = APIRouter(prefix="/config", tags=["config"])
@@ -43,6 +44,7 @@ NOT_PUBLISHED_DETAIL = "No published configuration for this site"
 @router.get("/sites/{site_id}", response_model=SiteConfigResponse)
 async def get_public_site_config(
     site_id: uuid.UUID,
+    request: Request,
     db: AsyncSession = Depends(get_db),
 ) -> dict:
     """Public endpoint: retrieve site config. No auth required.
@@ -79,7 +81,7 @@ async def get_public_site_config(
         group_defaults=group_defaults,
     )
 
-    return {
+    payload = {
         "id": config.id,
         "site_id": config.site_id,
         "created_at": config.created_at,
@@ -106,21 +108,37 @@ async def get_public_site_config(
         "enabled_categories": resolved.get("enabled_categories"),
         "disclosed_vendor_ids": resolved.get("disclosed_vendor_ids"),
     }
+    live = await get_live_revision(db, site_id)
+    if live is None:
+        return payload
+    return apply_hosted_policy_urls(
+        payload,
+        live.snapshot,
+        site_id=site_id,
+        base_url=public_base_url(str(request.base_url)),
+    )
 
 
 @router.get("/sites/{site_id}/resolved")
 async def get_resolved_config(
     site_id: uuid.UUID,
+    request: Request,
     region: str | None = None,
     db: AsyncSession = Depends(get_db),
 ) -> dict:
     """Public endpoint: the live revision with ``region``'s blocking mode applied."""
     revision = await _require_live_revision(site_id, db)
-    return render_public_config(
+    public = render_public_config(
         revision.snapshot,
         site_id=site_id,
         consent_version=revision.consent_version,
         region=region,
+    )
+    return apply_hosted_policy_urls(
+        public,
+        revision.snapshot,
+        site_id=site_id,
+        base_url=public_base_url(str(request.base_url)),
     )
 
 
@@ -176,7 +194,13 @@ async def get_geo_resolved_config(
     public["detected_region"] = geo.region
     # Sent back with each consent so the record shows what was served.
     public["revision_id"] = str(revision.id)
-    return public
+    return apply_hosted_policy_urls(
+        public,
+        revision.snapshot,
+        site_id=site_id,
+        base_url=public_base_url(str(request.base_url)),
+        locale=locale,
+    )
 
 
 def _page_url(request: Request) -> str | None:
@@ -211,7 +235,13 @@ async def _preview_config(
     public["preview"] = True
     # Drafts change and are only for the token holder: never cache them.
     response.headers["Cache-Control"] = "no-store"
-    return public
+    return apply_hosted_policy_urls(
+        public,
+        built.snapshot,
+        site_id=site_id,
+        base_url=public_base_url(str(request.base_url)),
+        locale=locale,
+    )
 
 
 async def _require_live_revision(site_id: uuid.UUID, db: AsyncSession) -> SiteConfigRevision:
@@ -227,6 +257,7 @@ async def _require_live_revision(site_id: uuid.UUID, db: AsyncSession) -> SiteCo
 @router.get("/sites/{site_id}/cookies")
 async def get_public_cookies(
     site_id: uuid.UUID,
+    request: Request,
     db: AsyncSession = Depends(get_db),
 ) -> dict:
     """Public endpoint: the live revision's cookies, grouped by category.
@@ -273,7 +304,12 @@ async def get_public_cookies(
         "site_id": str(site_id),
         "site_name": site.display_name or site.domain,
         "domain": site.domain,
-        "privacy_policy_url": config.get("privacy_policy_url"),
+        "privacy_policy_url": apply_hosted_policy_urls(
+            {"privacy_policy_url": config.get("privacy_policy_url")},
+            revision.snapshot,
+            site_id=site_id,
+            base_url=public_base_url(str(request.base_url)),
+        )["privacy_policy_url"],
         "consent_expiry_days": config.get("consent_expiry_days") or 365,
         "categories": categories_out,
     }

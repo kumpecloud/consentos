@@ -25,6 +25,7 @@ from sqlalchemy.orm import aliased
 
 from src.extensions.registry import get_registry
 from src.models.cookie import Cookie, CookieAllowListEntry
+from src.models.legal_document import LegalDocument
 from src.models.publish_attempt import PublishAttempt
 from src.models.site import Site
 from src.models.site_config import SiteConfig
@@ -35,6 +36,7 @@ from src.services.config_snapshot import (
     SiteNotFoundError,
     build_site_snapshot,
     changed_sources,
+    snapshot_content_hash,
 )
 
 logger = logging.getLogger(__name__)
@@ -293,7 +295,7 @@ async def get_draft_status(db: AsyncSession, site_id: uuid.UUID) -> DraftStatus:
     return DraftStatus(
         live_revision=live,
         content_hash=built.content_hash,
-        has_unpublished_changes=built.content_hash != live.content_hash,
+        has_unpublished_changes=built.content_hash != snapshot_content_hash(live.snapshot),
         changed_sources=changed_sources(live.sources, built.sources),
         reconsent_reasons=reconsent_reasons(live.snapshot, built.snapshot),
         last_attempt=await get_last_attempt(db, site_id),
@@ -328,7 +330,7 @@ async def publish_draft(
         raise DraftOutOfDateError(built.content_hash)
 
     live = await _live_for_update(db, site)
-    if live is not None and live.content_hash == built.content_hash:
+    if live is not None and snapshot_content_hash(live.snapshot) == built.content_hash:
         raise NothingToPublishError(str(site_id))
 
     return await _make_live(
@@ -543,11 +545,11 @@ async def _publish_one(
 async def discard_draft(db: AsyncSession, site_id: uuid.UUID) -> None:
     """Put the site's own values back to what the live revision recorded.
 
-    Restores the site's config fields, translations, cookie reviews and
-    allow-list. Changes inherited from organisation or site group
-    defaults are not the site's to discard, so they remain. Cookies
-    discovered since the publish stay in the review list, and a cookie
-    deleted since can't be brought back.
+    Restores the site's config fields, translations, legal documents,
+    cookie reviews and allow-list. Changes inherited from organisation
+    or site group defaults are not the site's to discard, so they
+    remain. Cookies discovered since the publish stay in the review
+    list, and a cookie deleted since can't be brought back.
 
     Raises:
         SiteNotFoundError: the site doesn't exist or isn't active.
@@ -560,6 +562,7 @@ async def discard_draft(db: AsyncSession, site_id: uuid.UUID) -> None:
     layer = live.site_layer
     await _restore_site_config(db, site_id, layer.get("site_config") or {})
     await _restore_translations(db, site_id, layer.get("translations") or {})
+    await _restore_legal_documents(db, site_id, layer.get("legal_documents") or [])
     await _restore_cookie_reviews(db, site_id, layer.get("cookies") or [])
     await _restore_allow_list(db, site_id, layer.get("allow_list") or [])
     await db.flush()
@@ -590,6 +593,39 @@ async def _restore_translations(
             existing[locale].strings = strings
         else:
             db.add(Translation(site_id=site_id, locale=locale, strings=strings))
+
+
+async def _restore_legal_documents(
+    db: AsyncSession, site_id: uuid.UUID, recorded: list[dict[str, Any]]
+) -> None:
+    existing = {
+        (document.slug, document.locale): document
+        for document in (
+            await db.execute(select(LegalDocument).where(LegalDocument.site_id == site_id))
+        ).scalars()
+    }
+    recorded_keys = {(item["slug"], item["locale"]) for item in recorded}
+    for key, document in existing.items():
+        if key not in recorded_keys:
+            await db.delete(document)
+    for item in recorded:
+        key = (item["slug"], item["locale"])
+        if key in existing:
+            document = existing[key]
+            document.kind = item["kind"]
+            document.title = item["title"]
+            document.body_markdown = item["body_markdown"]
+        else:
+            db.add(
+                LegalDocument(
+                    site_id=site_id,
+                    kind=item["kind"],
+                    slug=item["slug"],
+                    locale=item["locale"],
+                    title=item["title"],
+                    body_markdown=item["body_markdown"],
+                )
+            )
 
 
 async def _restore_cookie_reviews(
@@ -623,6 +659,11 @@ async def _restore_allow_list(
         )
         for entry in recorded
     )
+
+
+async def lock_site_row(db: AsyncSession, site_id: uuid.UUID) -> None:
+    """Serialise draft writes with publish and discard for this site."""
+    await db.execute(select(Site.id).where(Site.id == site_id).with_for_update())
 
 
 async def _lock_site(db: AsyncSession, site_id: uuid.UUID) -> Site:

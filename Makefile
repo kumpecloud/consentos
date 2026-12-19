@@ -26,7 +26,7 @@ logs-api:
 # ── Database ─────────────────────────────────────────────────────────
 
 migrate:
-	docker compose exec api alembic upgrade head
+	docker compose run --rm migrate
 
 migrate-offline:
 	cd apps/api && DATABASE_URL=postgresql+asyncpg://consentos:consentos@localhost:5432/consentos alembic upgrade head

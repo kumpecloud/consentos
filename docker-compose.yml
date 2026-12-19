@@ -1,4 +1,25 @@
 services:
+  # Applies Alembic migrations before the API and workers start.
+  # Re-runs on every `docker compose up`, and is a no-op when the
+  # schema is already at head.
+  migrate:
+    image: consentos-api
+    build:
+      context: ./apps/api
+      dockerfile: Dockerfile
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: postgresql+asyncpg://consentos:consentos@postgres:5432/consentos
+      REDIS_URL: redis://redis:6379/0
+    volumes:
+      - ./apps/api:/app
+    command: ["python", "-m", "alembic", "upgrade", "head"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+
   api:
     build:
       context: ./apps/api
@@ -17,6 +38,8 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
     restart: unless-stopped
 
   postgres:
@@ -84,6 +107,8 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
       scanner:
         condition: service_started
     restart: unless-stopped

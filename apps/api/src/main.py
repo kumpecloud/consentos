@@ -20,6 +20,7 @@ from src.routers import (
     hosted_pages,
     iab_gvl,
     installation,
+    legal_documents,
     org_config,
     organisations,
     revisions,
@@ -154,12 +155,13 @@ def create_app() -> FastAPI:
     app.include_router(iab_gvl.router, prefix=api_prefix)
     app.include_router(translations.router, prefix=api_prefix)
     app.include_router(translations.public_router, prefix=api_prefix)
+    app.include_router(legal_documents.router, prefix=api_prefix)
     app.include_router(system.router, prefix=api_prefix)
 
     # Cross-domain consent bridge (no api_prefix — served at /consent-bridge)
     app.include_router(consent_bridge.router)
 
-    # Hosted pages (no api_prefix — public pages at /c/<site_id>/cookies)
+    # Hosted pages (no api_prefix — /c/<site_id>/cookies and legal documents)
     app.include_router(hosted_pages.router)
 
     # Mount anything installed extensions registered

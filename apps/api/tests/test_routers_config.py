@@ -95,7 +95,7 @@ class TestPublicSiteConfig:
         config = _mock_config()
         # Endpoint now applies the cascade: config row, then org_id,
         # org_config, group_id (all None for "no overrides").
-        db = _mock_db_sequence(config, ORG_ID, None, None)
+        db = _mock_db_sequence(config, ORG_ID, None, None, None)
         async with await _client(mock_app, db) as client:
             resp = await client.get(f"/api/v1/config/sites/{config.site_id}")
         assert resp.status_code == 200

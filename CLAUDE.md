@@ -250,11 +250,8 @@ Rules output: severity (critical/warning/info), message, recommendation. Aggrega
 ## Development Environment
 
 ```bash
-# Start everything
+# Start everything. Compose applies database migrations first.
 docker compose up -d
-
-# Run migrations
-make migrate
 
 # Seed default data (cookie categories, known cookies)
 make seed

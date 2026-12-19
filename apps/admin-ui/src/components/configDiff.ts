@@ -39,6 +39,10 @@ export function changeLabel(change: DiffChange): string {
   if (prefix === 'cookies') return `Cookie ${remainder.split('#')[0].replace('@', ' on ')}`;
   if (prefix === 'allow_list') return `Allow-list entry ${remainder.replace('@', ' on ')}`;
   if (change.area === 'translations') return `${prefix}: ${remainder}`;
+  if (prefix === 'legal_documents') {
+    const [slug, locale] = remainder.split('.');
+    return locale ? `${slug} (${locale})` : slug;
+  }
   return FIELD_LABELS[change.key] ?? change.key;
 }
 
@@ -50,6 +54,10 @@ export function formatValue(change: DiffChange, value: unknown): string {
   if (change.area === 'cookies' && typeof value === 'object') {
     const category = (value as { category?: string | null; category_id?: string | null }).category;
     return category === undefined ? 'Listed' : (category ?? 'Uncategorised');
+  }
+  if (change.area === 'policies' && typeof value === 'object' && value !== null) {
+    const title = (value as { title?: string }).title;
+    return title ?? 'Updated';
   }
   if (typeof value === 'boolean') return value ? 'On' : 'Off';
   if (Array.isArray(value)) return value.length ? value.join(', ') : 'None';

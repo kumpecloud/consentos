@@ -23,7 +23,11 @@ from src.models.site_group import SiteGroup
 from src.models.site_group_config import SiteGroupConfig
 from src.models.translation import Translation
 from src.services.config_publishing import get_draft_status
-from src.services.config_snapshot import build_site_snapshot
+from src.services.config_snapshot import (
+    build_site_snapshot,
+    comparable_snapshot,
+    snapshot_content_hash,
+)
 from tests.conftest import requires_db
 
 _MIGRATION = Path(__file__).parents[1] / "alembic" / "versions" / "0013_site_config_revisions.py"
@@ -134,10 +138,10 @@ class TestBackfill:
         assert revision.requires_reconsent is False
         assert revision.published_by is None
         assert revision.consent_version == config_id
-        assert revision.snapshot == expected.snapshot
-        assert revision.site_layer == expected.site_layer
+        assert comparable_snapshot(revision.snapshot) == comparable_snapshot(expected.snapshot)
+        assert comparable_snapshot(revision.site_layer) == comparable_snapshot(expected.site_layer)
         assert revision.sources == expected.sources
-        assert revision.content_hash == expected.content_hash
+        assert snapshot_content_hash(revision.snapshot) == expected.content_hash
         assert (await get_draft_status(db, site.id)).has_unpublished_changes is False
 
     async def test_site_without_parents(self, session):
@@ -150,7 +154,8 @@ class TestBackfill:
         await _backfill(db)
 
         revision = await _live(db, site)
-        assert revision.content_hash == (await build_site_snapshot(db, site.id)).content_hash
+        expected = await build_site_snapshot(db, site.id)
+        assert snapshot_content_hash(revision.snapshot) == expected.content_hash
 
     async def test_which_sites_get_v1(self, session):
         db = session

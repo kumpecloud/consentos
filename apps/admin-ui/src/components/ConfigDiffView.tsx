@@ -6,6 +6,7 @@ const AREAS: { id: DiffChange['area']; label: string }[] = [
   { id: 'settings', label: 'Settings' },
   { id: 'banner', label: 'Banner' },
   { id: 'translations', label: 'Translations' },
+  { id: 'policies', label: 'Policies' },
   { id: 'categories', label: 'Categories' },
   { id: 'cookies', label: 'Cookie rules' },
   { id: 'other', label: 'Other' },

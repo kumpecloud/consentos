@@ -327,6 +327,8 @@ export default function SiteConfigTab({ siteId, config }: Props) {
               <code className="rounded bg-surface px-1">{'{{terms}}'}</code> in your banner
               description with markdown links, e.g.{' '}
               <code className="rounded bg-surface px-1">{'[Privacy Policy]({{privacy_policy}})'}</code>
+              . Leave a link empty to use the hosted page from the Policies tab, once that
+              document is published.
             </p>
           </div>
         </div>

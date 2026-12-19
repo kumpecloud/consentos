@@ -38,6 +38,7 @@ def test_all_models_registered_in_metadata():
         "scan_jobs",
         "scan_results",
         "translations",
+        "legal_documents",
     }
     assert expected.issubset(table_names), f"Missing tables: {expected - table_names}"
 

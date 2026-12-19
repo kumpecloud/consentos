@@ -15,6 +15,7 @@ Everything the banner uses:
 
 - the site's settings, banner design and categories
 - translations
+- legal documents (privacy policy, terms, cookie policy and custom pages)
 - cookie classifications, review decisions and the allow-list
 - organisation and site group defaults the site inherits
 
@@ -55,8 +56,8 @@ unpublished changes are kept.
 
 ### Discarding changes
 
-**Discard changes** puts the site's own settings, translations and cookie
-rules back to the live revision. Changes inherited from organisation or
+**Discard changes** puts the site's own settings, translations, legal
+documents and cookie rules back to the live revision. Changes inherited from organisation or
 site group defaults can't be discarded from a site; change them where they
 were made, or publish them.
 

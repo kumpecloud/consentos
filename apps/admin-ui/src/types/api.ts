@@ -256,6 +256,25 @@ export interface Translation {
   updated_at: string;
 }
 
+export type LegalDocumentKind =
+  | 'privacy_policy'
+  | 'terms_of_service'
+  | 'cookie_policy'
+  | 'custom';
+
+export interface LegalDocument {
+  id: string;
+  site_id: string;
+  kind: LegalDocumentKind;
+  slug: string;
+  locale: string;
+  title: string;
+  body_markdown: string;
+  public_path: string;
+  created_at: string;
+  updated_at: string;
+}
+
 export interface CookieCategory {
   id: string;
   name: string;
@@ -535,7 +554,7 @@ export interface RevisionDetail extends RevisionListItem {
 export type ChangeSource = 'site' | 'site_group' | 'organisation' | 'system';
 
 export interface DiffChange {
-  area: 'settings' | 'banner' | 'translations' | 'categories' | 'cookies' | 'other';
+  area: 'settings' | 'banner' | 'translations' | 'policies' | 'categories' | 'cookies' | 'other';
   key: string;
   before: unknown;
   after: unknown;

@@ -68,3 +68,6 @@ class Site(UUIDPrimaryKeyMixin, TimestampMixin, SoftDeleteMixin, Base):
     translations: Mapped[list["Translation"]] = relationship(  # noqa: F821
         back_populates="site"
     )
+    legal_documents: Mapped[list["LegalDocument"]] = relationship(  # noqa: F821
+        back_populates="site"
+    )

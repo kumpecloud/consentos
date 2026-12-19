@@ -32,6 +32,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.extensions.registry import get_registry
 from src.models.cookie import Cookie, CookieAllowListEntry, CookieCategory
+from src.models.legal_document import LegalDocument
 from src.models.site import Site
 from src.models.site_config import SiteConfig
 from src.models.translation import Translation
@@ -52,10 +53,11 @@ from src.services.config_resolver import (
     orm_to_config_dict,
     resolve_config,
 )
+from src.services.legal_documents import document_payload
 
 # Bumped if the snapshot layout changes, so older revisions can still be
 # read correctly.
-SNAPSHOT_FORMAT = 1
+SNAPSHOT_FORMAT = 2
 
 # Fields the resolver carries that don't affect what the banner serves.
 # Leaving them out stops a scan-setting change from looking like an
@@ -95,6 +97,7 @@ async def build_site_snapshot(db: AsyncSession, site_id: uuid.UUID) -> SiteSnaps
     config = {key: value for key, value in resolved.items() if key not in _UNSERVED_FIELDS}
 
     translations = await _load_translations(db, site_id)
+    legal_documents = await _load_legal_documents(db, site_id)
     snapshot = to_json(
         {
             "format": SNAPSHOT_FORMAT,
@@ -105,6 +108,7 @@ async def build_site_snapshot(db: AsyncSession, site_id: uuid.UUID) -> SiteSnaps
             "cookie_count": await load_cookie_count(db, site_id),
             "translations": {locale.lower(): strings for locale, strings in translations},
             "cookies": await _load_declared_cookies(db, site_id),
+            "legal_documents": legal_documents,
         }
     )
 
@@ -115,6 +119,7 @@ async def build_site_snapshot(db: AsyncSession, site_id: uuid.UUID) -> SiteSnaps
             "translations": dict(translations),
             "cookies": await _load_cookie_classifications(db, site_id),
             "allow_list": await _load_allow_list(db, site_id),
+            "legal_documents": legal_documents,
         }
     )
 
@@ -152,7 +157,7 @@ async def build_site_snapshot(db: AsyncSession, site_id: uuid.UUID) -> SiteSnaps
         snapshot=snapshot,
         site_layer=site_layer,
         sources=to_json(sources),
-        content_hash=content_hash(snapshot),
+        content_hash=snapshot_content_hash(snapshot),
     )
 
 
@@ -229,6 +234,24 @@ def content_hash(value: Any) -> str:
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
 
+def comparable_snapshot(snapshot: dict[str, Any]) -> dict[str, Any]:
+    """Snapshot shape used when deciding whether a draft has changed.
+
+    Revisions published before legal documents were stored as format 1
+    and have no ``legal_documents`` list. Treat that as an empty list
+    and ignore the format number so an upgrade alone is not an
+    unpublished change.
+    """
+    comparable = {key: value for key, value in snapshot.items() if key != "format"}
+    comparable["legal_documents"] = list(snapshot.get("legal_documents") or [])
+    return comparable
+
+
+def snapshot_content_hash(snapshot: dict[str, Any]) -> str:
+    """Hash a snapshot after normalising older revision layouts."""
+    return content_hash(comparable_snapshot(snapshot))
+
+
 def to_json(value: Any) -> Any:
     """Convert a value to plain JSON types, as JSONB will store it.
 
@@ -278,6 +301,15 @@ async def _run_enrichers(
     return {
         key: value for key, value in enriched.items() if key not in config or config[key] != value
     }
+
+
+async def _load_legal_documents(db: AsyncSession, site_id: uuid.UUID) -> list[dict[str, Any]]:
+    result = await db.execute(
+        select(LegalDocument)
+        .where(LegalDocument.site_id == site_id)
+        .order_by(LegalDocument.slug, LegalDocument.locale)
+    )
+    return [document_payload(document) for document in result.scalars().all()]
 
 
 async def _load_translations(

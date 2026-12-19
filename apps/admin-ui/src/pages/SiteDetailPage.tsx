@@ -10,6 +10,7 @@ import SiteOverviewTab from '../components/SiteOverviewTab';
 import BannerBuilderTab from '../components/BannerBuilderTab';
 import SiteScannerTab from '../components/SiteScannerTab';
 import SiteHistoryTab from '../components/SiteHistoryTab';
+import SitePoliciesTab from '../components/SitePoliciesTab';
 import UnpublishedChangesBar from '../components/UnpublishedChangesBar';
 import SiteTranslationsTab from '../components/SiteTranslationsTab';
 import { LoadingState } from '../components/ui/loading-state.tsx';
@@ -22,6 +23,7 @@ const CORE_TABS: { id: string; label: string; order: number }[] = [
   { id: 'cookies', label: 'Cookies', order: 30 },
   { id: 'banner', label: 'Banner', order: 40 },
   { id: 'translations', label: 'Translations', order: 50 },
+  { id: 'policies', label: 'Policies', order: 55 },
   { id: 'scanner', label: 'Scans', order: 60 },
   { id: 'history', label: 'History', order: 70 },
 ];
@@ -116,6 +118,7 @@ export default function SiteDetailPage() {
         />
       )}
       {activeTab === 'translations' && siteId && <SiteTranslationsTab siteId={siteId} />}
+      {activeTab === 'policies' && siteId && <SitePoliciesTab siteId={siteId} />}
       {activeTab === 'scanner' && siteId && <SiteScannerTab siteId={siteId} />}
       {activeTab === 'history' && siteId && <SiteHistoryTab siteId={siteId} />}
       {/* Extension tabs */}

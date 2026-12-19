@@ -38,6 +38,7 @@ ConsentOS gives you a single `<script>` tag to embed on your site and a self-hos
 - **Display modes** — bottom banner, top banner, overlay modal, corner popup, inline
 - **Consent withdrawal** — persistent floating button so visitors can change their mind (GDPR Art. 7(3))
 - **i18n-ready banner** — translations API per site, locale auto-detection
+- **Hosted policies** — store and serve privacy policies, terms of service, cookie policies and custom legal pages
 - **GeoIP-aware** — region-specific consent modes (opt-in for EU, opt-out for US-CA, etc.)
 
 ## Architecture
@@ -87,10 +88,10 @@ cp .env.example .env
 #   INITIAL_ADMIN_EMAIL=you@example.com
 #   INITIAL_ADMIN_PASSWORD=change-me-immediately
 
-# Start the dev environment
+# Start the dev environment. Compose applies database migrations first.
 make up
 
-# Run migrations, create the initial admin + organisation, seed cookies
+# Create the initial admin + organisation, seed cookies
 make seed
 ```
 
@@ -108,6 +109,8 @@ The admin UI also serves the banner scripts (`consent-loader.js` and `consent-bu
 To hold back your own third-party scripts until the visitor consents, tag them with `type="text/plain" data-category="..."`. See [docs/script-blocking.md](docs/script-blocking.md).
 
 Configuration changes go live when you publish them, and each publish is kept so you can roll back. See [docs/publishing.md](docs/publishing.md).
+
+Privacy policies, terms of service and cookie policies can be written in the admin UI and served by ConsentOS. See [docs/hosting-policies.md](docs/hosting-policies.md).
 
 New sites are scanned for cookies as soon as they are added, and a checklist guides them through to a working banner. See [docs/setting-up-a-site.md](docs/setting-up-a-site.md) and [docs/scanning.md](docs/scanning.md).
 
